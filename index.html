@@ -87,6 +87,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .mk{width:7px;height:7px;border-radius:50%;background:var(--ink)}.mk.ev{background:var(--s2)}
 .evt,.evb .l{font-size:10px;font-weight:700;line-height:1.2;color:var(--s2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:keep-all}.evt{padding-left:2px}
 .lanes{display:block;margin-top:auto;flex:none}
+.cell .n.ring{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;margin:-2px 0 -1px -2px;padding:0;border:2px solid var(--red);border-radius:50%;box-sizing:border-box;font-size:14px;letter-spacing:-.5px}
+@media (min-width:1024px){.cell .n.ring{width:30px;height:30px;font-size:16px}}
 .ebar{position:absolute;height:18px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
 .ebar span{font-size:11px;font-weight:800;line-height:14px;color:var(--s2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 3px}
 .ebar i{display:block;height:3px;background:var(--s2);border-radius:2px;flex:none}
@@ -116,7 +118,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 2px 8px"><span class="small" id="pickInfo">날짜를 누르면 하루씩 기록해요</span><span class="small kbd">← → 키로 달 이동</span><button class="btn" id="pickBtn" style="min-height:38px;padding:0 12px;font-size:14px;flex:none">여러 날 한번에 바꾸기</button></div>
     <div class="grid" id="dows"></div>
     <div id="gridWrap" style="position:relative"><div class="grid" id="grid"></div><div id="evLayer" style="position:absolute;inset:0;pointer-events:none"></div></div>
-    <div class="legend"><span><i class="mk"></i>작업일지</span><span><i class="mk ph"></i>사진</span><span><i class="mk ev"></i>일정</span><span style="color:var(--red)">빨강 = 휴무</span></div>
+    <div class="legend"><span><i style="display:inline-block;width:11px;height:11px;border:2px solid var(--red);border-radius:50%"></i>일정·특근</span><span><i class="mk"></i>작업일지</span><span><i class="mk ph"></i>사진</span><span style="color:var(--red)">빨강 = 휴무</span></div>
   </div>
   <div class="card" id="sum"></div>
   <p class="small" id="calNote" style="margin:0 4px">휴일은 2027 회사 달력 기준이에요. 날짜를 누르면 특근·연차·조퇴·잔업·작업일지를 기록할 수 있어요.</p>
@@ -539,7 +541,7 @@ function cellHTML(ds,m,td,evBy){
   const evH=dEvs.map(e=>{if(!e.end||e.end===e.date)return`<span class="evt">${esc(e.title)}</span>`;const st=e.date===ds,en=e.end===ds,wd=d.getDay();return`<span class="evb${st||wd===0?' s':''}${en||wd===6?' e':''}"><span class="l">${st||wd===0?esc(e.title):'&nbsp;'}</span></span>`}).join('');
   const hn=inf.hol.map(h=>`<div class="hn${h.kind==='office'&&S.set.job!=='office'||h.kind==='note'?' g':''}">${esc(h.name)}</div>`).join('');
   return`<button class="cell${picks.has(ds)?' pick':''}${d.getMonth()!==m?' other':''}${ds===td?' today':''}${inf.red?' red':inf.sat?' sat':''}" data-d="${ds}" aria-label="${ds}">
-    <span class="n">${d.getDate()}</span>${main}${ex.length?`<span class="ex">${esc(ex.join(' '))}</span>`:''}${hn}${evH}${nl?`<span class="lanes" style="height:${nl*19}px"></span>`:''}
+    <span class="n${w.tk||Object.values(S.events).some(e=>evOn(e,ds))?' ring':''}">${d.getDate()}</span>${main}${ex.length?`<span class="ex">${esc(ex.join(' '))}</span>`:''}${hn}${evH}${nl?`<span class="lanes" style="height:${nl*19}px"></span>`:''}
     <span class="marks">${lg&&(lg.body||lg.eq||lg.al)?'<i class="mk"></i>':''}${lg&&lg.photos&&lg.photos.length?'<i class="mk ph"></i>':''}</span></button>`;
 }
 function renderCal(){
