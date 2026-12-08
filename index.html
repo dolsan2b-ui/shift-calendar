@@ -84,7 +84,17 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .hn{font-size:10px;line-height:1.15;color:var(--red);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;padding-left:2px}
 .hn.g{color:var(--mute)}
 .marks{position:absolute;right:3px;bottom:3px;display:flex;gap:2px}
-.mk{width:7px;height:7px;border-radius:50%;background:var(--ink)}.mk.ev{background:var(--s2)}.mk.ph{border-radius:2px;background:var(--s1)}
+.mk{width:7px;height:7px;border-radius:50%;background:var(--ink)}.mk.ev{background:var(--s2)}
+.evt,.evb .l{font-size:10px;font-weight:700;line-height:1.2;color:var(--s2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:keep-all}.evt{padding-left:2px}
+.lanes{display:block;margin-top:auto;flex:none}
+.ebar{position:absolute;height:18px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
+.ebar span{font-size:11px;font-weight:800;line-height:14px;color:var(--s2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 3px}
+.ebar i{display:block;height:3px;background:var(--s2);border-radius:2px;flex:none}
+.ebar.cl i{border-top-left-radius:0;border-bottom-left-radius:0}.ebar.cr i{border-top-right-radius:0;border-bottom-right-radius:0}
+@media (min-width:1024px){.ebar span{font-size:13px}}
+.evb::after{content:'';display:block;height:3px;background:var(--s2);margin-top:1px}
+.evb.s{margin-left:2px}.evb.s::after{border-radius:2px 0 0 2px}.evb.e{margin-right:2px}.evb.e::after{border-radius:0 2px 2px 0}
+@media (min-width:1024px){.evt,.evb .l{font-size:12px}}.mk.ph{border-radius:2px;background:var(--s1)}
 .legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--mute);margin:10px 2px 0}
 .legend span{display:inline-flex;align-items:center;gap:4px}
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -105,7 +115,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
   <div class="card" id="calCard" style="padding:8px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 2px 8px"><span class="small" id="pickInfo">날짜를 누르면 하루씩 기록해요</span><span class="small kbd">← → 키로 달 이동</span><button class="btn" id="pickBtn" style="min-height:38px;padding:0 12px;font-size:14px;flex:none">여러 날 한번에 바꾸기</button></div>
     <div class="grid" id="dows"></div>
-    <div class="grid" id="grid"></div>
+    <div id="gridWrap" style="position:relative"><div class="grid" id="grid"></div><div id="evLayer" style="position:absolute;inset:0;pointer-events:none"></div></div>
     <div class="legend"><span><i class="mk"></i>작업일지</span><span><i class="mk ph"></i>사진</span><span><i class="mk ev"></i>일정</span><span style="color:var(--red)">빨강 = 휴무</span></div>
   </div>
   <div class="card" id="sum"></div>
@@ -341,6 +351,7 @@ body.picking main{padding-bottom:calc(240px + env(safe-area-inset-bottom))}
     </div>
     <div class="card"><h2>일정</h2><div id="evList"></div>
       <div class="row" style="margin-top:8px"><input type="text" id="evTitle" placeholder="예: 안전교육, 설비 정기점검"><select id="evKind" style="flex:0 0 96px"><option>일정</option><option>교육</option><option>회의</option><option>휴무</option></select></div>
+      <div class="inl"><span style="font-size:14px">여러 날이면 끝나는 날</span><input type="date" id="evEnd" style="width:auto;flex:1;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:6px 10px;font-size:16px"></div>
       <button class="btn" id="evAdd" style="margin-top:8px;width:100%">일정 추가</button></div>
     <div class="card"><h2>작업일지</h2>
       <div class="row"><div><label class="f" for="lgEq">설비명</label><input type="text" id="lgEq" placeholder="예: WB53 RB2064"></div><div><label class="f" for="lgAl">알람코드</label><input type="text" id="lgAl" placeholder="예: E-1023"></div></div>
@@ -472,7 +483,7 @@ const sName=c=>c==='D'?S.set.nD:c==='N'?S.set.nN:c==='C'?'주간':'';
 const sTime=c=>c==='D'?S.set.tD:c==='N'?S.set.tN:c==='C'?S.set.tC:'';
 function dayInfo(ds){
   const d=P(ds),wd=d.getDay(),hol=HOL[ds]||[];
-  const userOff=Object.values(S.events).some(e=>e.date===ds&&e.kind==='휴무');
+  const userOff=Object.values(S.events).some(e=>evOn(e,ds)&&e.kind==='휴무');
   const off=hol.some(h=>h.kind==='off'||(h.kind==='office'&&S.set.job==='office'))||userOff;
   const b=baseShift(ds);let auto;
   if(wd===0||wd===6||off)auto='OFF';
@@ -500,6 +511,22 @@ function nightH(t){const m=String(t).match(/(\d{1,2}):(\d{2})\D+(\d{1,2}):(\d{2}
 const nightPay=h=>rOld()*.5*h;
 
 /* ---------- 달력 ---------- */
+// 여러 날 일정: 줄(lane) 배정 후 달력 위에 한 줄 막대로 그림
+let LANES={day:{},ev:[]};
+function calcLanes(vis){const a=vis[0],b=vis[vis.length-1];LANES={day:{},ev:[]};const occ=[];
+  const evs=Object.entries(S.events).filter(([,e])=>e.end&&e.end>e.date&&e.date<=b&&e.end>=a).sort(([,x],[,y])=>x.date.localeCompare(y.date)||y.end.localeCompare(x.end));
+  for(const[id,e]of evs){const ds=vis.filter(d=>d>=e.date&&d<=e.end);let l=0;while(ds.some(d=>(occ[l]||new Set()).has(d)))l++;(occ[l]=occ[l]||new Set());ds.forEach(d=>{occ[l].add(d);LANES.day[d]=Math.max(LANES.day[d]||0,l+1)});LANES.ev.push({id,e,l,ds})}
+  // 같은 주의 칸은 줄 수를 맞춰 막대 높이가 어긋나지 않게
+  for(let i=0;i<vis.length;i+=7){const wk=vis.slice(i,i+7),mx=Math.max(0,...wk.map(d=>LANES.day[d]||0));if(mx)wk.forEach(d=>LANES.day[d]=mx)}}
+function drawBars(){const L=$('evLayer'),W=$('gridWrap');if(!L)return;const wr=W.getBoundingClientRect();let h='';
+  for(const{e,l,ds}of LANES.ev){let seg=[];const flush=()=>{if(!seg.length)return;const c1=$('grid').querySelector(`[data-d="${seg[0]}"]`),c2=$('grid').querySelector(`[data-d="${seg[seg.length-1]}"]`);if(!c1||!c2){seg=[];return}
+      const lz=c1.querySelector('.lanes');if(!lz){seg=[];return}const r1=c1.getBoundingClientRect(),r2=c2.getBoundingClientRect(),rz=lz.getBoundingClientRect();
+      const cl=seg[0]!==e.date,cr=seg[seg.length-1]!==e.end;const left=r1.left-wr.left+(cl?0:4),right=r2.right-wr.left-(cr?0:4),top=rz.top-wr.top+l*19;
+      h+=`<div class="ebar${cl?' cl':''}${cr?' cr':''}" style="left:${left}px;width:${right-left}px;top:${top}px"><span>${esc(e.title)}</span><i></i></div>`;seg=[]};
+    ds.forEach((d,i)=>{if(seg.length&&P(d).getDay()===0)flush();seg.push(d)});flush()}
+  L.innerHTML=h}
+let barRO=null;function watchBars(){if(barRO||!window.ResizeObserver)return;barRO=new ResizeObserver(()=>{if(view==='cal')drawBars()});barRO.observe($('gridWrap'))}
+const evOn=(e,ds)=>e.date<=ds&&ds<=(e.end||e.date);
 function cellHTML(ds,m,td,evBy){
   const d=P(ds),inf=dayInfo(ds),w=inf.w,lg=S.logs[ds];let main='';
   if(w.lv)main=`<span class="chip lv">${w.lv}${w.lv==='연차'?Math.ceil(lvNth(ds)):''}</span>`;
@@ -508,10 +535,12 @@ function cellHTML(ds,m,td,evBy){
   if(w.lv&&w.tk)main+=`<span class="chip tk">${TKS[w.tk.t]}</span>`;
   const ex=[];if(w.ea)ex.push(w.ea.t+(w.ea.h?w.ea.h+'h':''));if(w.lunch)ex.push('중잔');if(w.ot)ex.push('잔'+w.ot);
   if(rNeu()&&(w.tk||w.ot||w.lunch||(w.ea&&!w.ea.paid))){const t=dayMoney(ds).t-(!w.lv&&inf.shift==='N'?nightPay(Math.max(0,nightH(sTime('N'))-(w.ea?num(w.ea.h):0))):0);if(Math.round(t))ex.push((t>0?'+':'−')+(Math.abs(t)/10000).toFixed(1)+'만')}
+  const dEvs=Object.values(S.events).filter(e=>evOn(e,ds)&&(!e.end||e.end===e.date)).slice(0,3);const nl=(LANES.day[ds]||0);
+  const evH=dEvs.map(e=>{if(!e.end||e.end===e.date)return`<span class="evt">${esc(e.title)}</span>`;const st=e.date===ds,en=e.end===ds,wd=d.getDay();return`<span class="evb${st||wd===0?' s':''}${en||wd===6?' e':''}"><span class="l">${st||wd===0?esc(e.title):'&nbsp;'}</span></span>`}).join('');
   const hn=inf.hol.map(h=>`<div class="hn${h.kind==='office'&&S.set.job!=='office'||h.kind==='note'?' g':''}">${esc(h.name)}</div>`).join('');
   return`<button class="cell${picks.has(ds)?' pick':''}${d.getMonth()!==m?' other':''}${ds===td?' today':''}${inf.red?' red':inf.sat?' sat':''}" data-d="${ds}" aria-label="${ds}">
-    <span class="n">${d.getDate()}</span>${main}${ex.length?`<span class="ex">${esc(ex.join(' '))}</span>`:''}${hn}
-    <span class="marks">${evBy[ds]?'<i class="mk ev"></i>':''}${lg&&(lg.body||lg.eq||lg.al)?'<i class="mk"></i>':''}${lg&&lg.photos&&lg.photos.length?'<i class="mk ph"></i>':''}</span></button>`;
+    <span class="n">${d.getDate()}</span>${main}${ex.length?`<span class="ex">${esc(ex.join(' '))}</span>`:''}${hn}${evH}${nl?`<span class="lanes" style="height:${nl*19}px"></span>`:''}
+    <span class="marks">${lg&&(lg.body||lg.eq||lg.al)?'<i class="mk"></i>':''}${lg&&lg.photos&&lg.photos.length?'<i class="mk ph"></i>':''}</span></button>`;
 }
 function renderCal(){
   const y=cur.getFullYear(),m=cur.getMonth();
@@ -519,8 +548,10 @@ function renderCal(){
   $('dows').innerHTML=WD.map(w=>`<div class="dow">${w}</div>`).join('');
   const start=new Date(y,m,1-new Date(y,m,1).getDay());const td=today();const cells=[];
   const evBy={};Object.values(S.events).forEach(e=>{evBy[e.date]=(evBy[e.date]||0)+1});
-  for(let i=0;i<42;i++){const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i);if(i===35&&d.getMonth()!==m)break;cells.push(cellHTML(Y(d),m,td,evBy))}
-  $('grid').innerHTML=cells.join('');
+  const vis=[];for(let i=0;i<42;i++){const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i);if(i===35&&d.getMonth()!==m)break;vis.push(Y(d))}
+  calcLanes(vis);
+  vis.forEach(ds=>cells.push(cellHTML(ds,m,td,evBy)))
+  $('grid').innerHTML=cells.join('');drawBars();
   const ti=dayInfo(td),t=new Date(),w=ti.w;
   let big=ti.shift,cls='';
   if(w.lv){big=w.lv;cls='etc'}else if(w.tk){big=TKS[w.tk.t];cls='tk'}else{cls=big==='N'?'s2':big==='OFF'?'off':['D','C'].includes(big)?'':'etc';big=label(big)}
@@ -617,8 +648,8 @@ async function saveWork(w){const c={};for(const[k,v]of Object.entries(w))if(v!==
   else if(rNeu()&&Math.round(d)!==0){renderLive(true);toast(`${d>0?'가산':'차감'} ${sgn(d)} · 이달 ${sgn(monthTot(k))}`)}
   if(has)await put('shifts',k,c);else await del('shifts',k)}
 const W=()=>({...(S.work[sel]||{})});
-function renderEv(){const list=Object.entries(S.events).filter(([,e])=>e.date===sel);
-  $('evList').innerHTML=list.length?list.map(([id,e])=>`<div class="evrow"><span class="k">${esc(e.kind)}</span><span>${esc(e.title)}</span><button data-del="${esc(id)}" aria-label="일정 삭제">×</button></div>`).join(''):'<p class="small" style="margin:0">등록된 일정이 없어요.</p>'}
+function renderEv(){const list=Object.entries(S.events).filter(([,e])=>evOn(e,sel));const md=x=>{const d=P(x);return(d.getMonth()+1)+'/'+d.getDate()};
+  $('evList').innerHTML=list.length?list.map(([id,e])=>`<div class="evrow"><span class="k">${esc(e.kind)}</span><span>${esc(e.title)}${e.end&&e.end!==e.date?` <span class="small">${md(e.date)}~${md(e.end)}</span>`:''}</span><button data-del="${esc(id)}" aria-label="일정 삭제">×</button></div>`).join(''):'<p class="small" style="margin:0">등록된 일정이 없어요.</p>'}
 async function photoUrl(id){if(urlCache[id])return urlCache[id];const b=await get('photos',id);if(!b)return'';return urlCache[id]=URL.createObjectURL(b)}
 async function renderPh(){const g=$('phGrid');
   g.innerHTML=draft.photos.map(id=>`<div class="ph"><img data-id="${esc(id)}" alt="작업 사진"><button class="x" data-rm="${esc(id)}" aria-label="사진 삭제">×</button></div>`).join('')+'<button class="addph" id="phAdd">+ 사진 추가</button>';
@@ -951,7 +982,7 @@ $('wLunch').onchange=()=>{const w=W();w.lunch=$('wLunch').checked;w.lunchM=w.lun
 $('wLunchM').onchange=()=>{const w=W();if(w.lunch){w.lunchM=num($('wLunchM').value);saveWork(w)}};
 $('wOt').onchange=()=>{const w=W();w.ot=num($('wOt').value)||undefined;saveWork(w)};
 // 일정
-$('evAdd').onclick=async()=>{const t=$('evTitle').value.trim();if(!t){$('evTitle').focus();return}const id='e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);const v={date:sel,title:t,kind:$('evKind').value};S.events[id]=v;await put('events',id,v);$('evTitle').value='';renderEv();renderWork()};
+$('evAdd').onclick=async()=>{const t=$('evTitle').value.trim();if(!t){$('evTitle').focus();return}const id='e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);const en=$('evEnd').value;if(en&&en<sel){toast('끝나는 날이 이 날보다 빨라요');return}const v={date:sel,title:t,kind:$('evKind').value};if(en&&en>sel)v.end=en;S.events[id]=v;await put('events',id,v);$('evTitle').value='';$('evEnd').value='';if(v.end){const n=Math.round((P(v.end)-P(sel))/864e5);toast(`${n}박 ${n+1}일 일정을 넣었어요`)}renderEv();renderWork()};
 $('evList').onclick=async e=>{const b=e.target.closest('[data-del]');if(!b)return;delete S.events[b.dataset.del];await del('events',b.dataset.del);renderEv();renderWork()};
 // 사진
 $('phGrid').onclick=async e=>{
@@ -1001,7 +1032,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&sel&&dirty
     S.team=(await get('kv','team'))||{members:[],rec:{}};buildHol();S.logs=await all('logs');S.events=await all('events');const ws=await all('shifts');for(const[k,v]of Object.entries(ws)){S.work[k]=migW(v);if(typeof v==='string')await put('shifts',k,S.work[k])}
     if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});}
   catch(e){toast('이 브라우저에서는 저장이 안 돼요')}
-  buildHol();render();
+  buildHol();render();watchBars();
   if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 }
